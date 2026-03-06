@@ -4,8 +4,8 @@ use ort::{session::{Session, builder::GraphOptimizationLevel,}, value::Value};
 use std::path::Path;
 use std::sync::Mutex;
 
-impl From<ort::Error> for LibtashkeelError {
-    fn from(other: ort::Error) -> Self {
+impl<R> From<ort::Error<R>> for LibtashkeelError {
+    fn from(other: ort::Error<R>) -> Self {
         LibtashkeelError::InferenceError(format!(
             "Failed to run model using onnxruntime via ort. Caused by {}",
             other
