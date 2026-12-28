@@ -1,10 +1,33 @@
 use crate::{InferenceEngine, LibtashkeelError, LibtashkeelResult};
 use ndarray::{Array1, Array2};
-use ort::{session::{Session, builder::GraphOptimizationLevel,}};
+use ort::{
+    environment::Environment,
+    ep,
+    session::{builder::GraphOptimizationLevel, Session},
+    value::Value,
+};
 use std::path::Path;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
-impl From<ort::Error> for LibtashkeelError {
-    fn from(other: ort::Error) -> Self {
+static DEFAULT_ENV: OnceLock<Environment> = OnceLock::new();
+static DEFAULT_ENV_INIT: Mutex<()> = Mutex::new(());
+
+pub(crate) fn default_environment() -> LibtashkeelResult<&'static Environment> {
+    if let Some(env) = DEFAULT_ENV.get() {
+        return Ok(env);
+    }
+    let _guard = DEFAULT_ENV_INIT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some(env) = DEFAULT_ENV.get() {
+        return Ok(env);
+    }
+    let env = ort::init().build()?;
+    Ok(DEFAULT_ENV.get_or_init(|| env))
+}
+
+impl<R> From<ort::Error<R>> for LibtashkeelError {
+    fn from(other: ort::Error<R>) -> Self {
         LibtashkeelError::InferenceError(format!(
             "Failed to run model using onnxruntime via ort. Caused by {}",
             other
@@ -13,7 +36,7 @@ impl From<ort::Error> for LibtashkeelError {
 }
 
 fn ort_session_run(
-    session: &Session,
+    session: &Mutex<Session>,
     input_ids: Vec<i64>,
     diac_ids: Vec<i64>,
     seq_length: usize,
@@ -23,16 +46,16 @@ fn ort_session_run(
     let input_length = Array1::<i64>::from_iter([seq_length as i64]);
 
     let (target_ids, logits): (Vec<u8>, Vec<f32>) = {
-        let inputs = ort::inputs![
-            input_ids,
-            diac_ids,
-            input_length,
-        ]?;
+        let input_ids_value = Value::from_array(input_ids)?;
+        let diac_ids_value = Value::from_array(diac_ids)?;
+        let input_length_value = Value::from_array(input_length)?;
+        let inputs = ort::inputs![input_ids_value, diac_ids_value, input_length_value,];
+        let mut session = session.lock().unwrap();
         let outputs = session.run(inputs)?;
-        let target_ids = outputs[0].try_extract_tensor::<u8>()?;
-        let logits = outputs[1].try_extract_tensor::<f32>()?;
-        let target_ids_vec = Vec::from_iter(target_ids.view().iter().copied());
-        let logits_vec = Vec::from_iter(logits.view().iter().copied());
+        let (_, target_ids) = outputs[0].try_extract_tensor::<u8>()?;
+        let (_, logits) = outputs[1].try_extract_tensor::<f32>()?;
+        let target_ids_vec = Vec::from_iter(target_ids.iter().copied());
+        let logits_vec = Vec::from_iter(logits.iter().copied());
         (target_ids_vec, logits_vec)
     };
 
@@ -41,33 +64,32 @@ fn ort_session_run(
 
 const MODEL_BYTES: &[u8] = include_bytes!("../../data/ort/model.onnx");
 
-pub struct OrtEngine(Session);
+pub struct OrtEngine(Mutex<Session>);
 
 impl OrtEngine {
-    pub fn from_bytes(model_bytes: &[u8]) -> LibtashkeelResult<OrtEngine> {
-        let session = Session::builder()?
+    pub fn from_bytes(model_bytes: &[u8], env: &Environment) -> LibtashkeelResult<OrtEngine> {
+        let session = Session::builder(env)?
+            .with_execution_providers([ep::CPU::default().build()])?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
             .with_parallel_execution(true)?
             .with_inter_threads(2)?
             .with_intra_threads(2)?
             .commit_from_memory(model_bytes)?;
 
-        Ok(Self(session))
+        Ok(Self(Mutex::new(session)))
     }
-    pub fn from_path(model_path: impl AsRef<Path>) -> LibtashkeelResult<Self> {
-        let session = Session::builder()?
+
+    pub fn from_path(model_path: impl AsRef<Path>, env: &Environment) -> LibtashkeelResult<Self> {
+        let session = Session::builder(env)?
+            .with_execution_providers([ep::CPU::default().build()])?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
-            // .with_allocator(ort::AllocatorType::Arena)?
-            // .with_memory_pattern(true)?
-            // .with_parallel_execution(true)?
-            // .with_inter_threads(2)?
-            // .with_intra_threads(2)?
             .commit_from_file(model_path)?;
 
-        Ok(Self(session))
+        Ok(Self(Mutex::new(session)))
     }
-    pub fn with_bundled_model() -> LibtashkeelResult<OrtEngine> {
-        Self::from_bytes(MODEL_BYTES)
+
+    pub fn with_bundled_model(env: &Environment) -> LibtashkeelResult<OrtEngine> {
+        Self::from_bytes(MODEL_BYTES, env)
     }
 }
 
