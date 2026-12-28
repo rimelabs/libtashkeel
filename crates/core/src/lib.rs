@@ -9,7 +9,7 @@ mod backend;
 pub use self::backend::DynamicInferenceEngine;
 
 #[cfg(feature = "ort")]
-pub use self::backend::create_inference_engine;
+pub use self::backend::{create_inference_engine, create_inference_engine_with_env};
 
 pub type LibtashkeelResult<T> = Result<T, LibtashkeelError>;
 

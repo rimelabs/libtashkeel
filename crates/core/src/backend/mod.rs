@@ -27,6 +27,14 @@ mod ort;
 pub fn create_inference_engine(
     model_path: Option<PathBuf>,
 ) -> LibtashkeelResult<DynamicInferenceEngine> {
+    create_inference_engine_with_env(model_path, self::ort::default_environment()?)
+}
+
+#[cfg(feature = "ort")]
+pub fn create_inference_engine_with_env(
+    model_path: Option<PathBuf>,
+    env: &::ort::environment::Environment,
+) -> LibtashkeelResult<DynamicInferenceEngine> {
     use self::ort::OrtEngine;
 
     log::info!("Built with `ORT` inference backend.");
@@ -34,12 +42,12 @@ pub fn create_inference_engine(
     match model_path {
         Some(path) => {
             log::info!("Loading model from path: `{}`", path.display());
-            let engine = OrtEngine::from_path(&path)?;
+            let engine = OrtEngine::from_path(&path, env)?;
             Ok(DynamicInferenceEngine::new(Box::new(engine)))
         }
         None => {
             log::info!("Using bundled model");
-            let engine = OrtEngine::with_bundled_model()?;
+            let engine = OrtEngine::with_bundled_model(env)?;
             Ok(DynamicInferenceEngine::new(Box::new(engine)))
         }
     }
