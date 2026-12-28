@@ -23,6 +23,13 @@ impl InferenceEngine for DynamicInferenceEngine {
 #[cfg(feature = "ort")]
 mod ort;
 
+/// Creates an inference engine using a crate-owned process-global ONNX Runtime
+/// [`Environment`](::ort::environment::Environment).
+///
+/// `ort` permits only one environment per process, so calling this after
+/// another environment has already been initialized will return an error.
+/// Callers that manage a shared process-wide environment must use
+/// [`create_inference_engine_with_env`] instead.
 #[cfg(feature = "ort")]
 pub fn create_inference_engine(
     model_path: Option<PathBuf>,
@@ -30,6 +37,8 @@ pub fn create_inference_engine(
     create_inference_engine_with_env(model_path, self::ort::default_environment()?)
 }
 
+/// Creates an inference engine using the caller-provided ONNX Runtime
+/// [`Environment`](::ort::environment::Environment).
 #[cfg(feature = "ort")]
 pub fn create_inference_engine_with_env(
     model_path: Option<PathBuf>,

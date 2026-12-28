@@ -11,7 +11,7 @@ documentation = "https://github.com/mush42/libtashkeel"
 [features]
 default = ["ort", "rayon"]
 rayon = ["dep:rayon"]
-ort = ["dep:ort", "dep:ort-sys"]
+ort = ["dep:ort"]
 ort-dylib = ["ort/load-dynamic"]
 
 [dependencies]
@@ -29,11 +29,6 @@ version = "=2.0.0-rc.15"
 optional = true
 default-features = false
 features = ["std", "ndarray", "load-dynamic", "api-18"]
-
-[dependencies.ort-sys]
-version = "=2.0.0-rc.15"
-optional = true
-default-features = false
 
 [dev-dependencies.ort]
 version = "=2.0.0-rc.15"

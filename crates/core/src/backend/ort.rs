@@ -2,6 +2,7 @@ use crate::{InferenceEngine, LibtashkeelError, LibtashkeelResult};
 use ndarray::{Array1, Array2};
 use ort::{
     environment::Environment,
+    ep,
     session::{builder::GraphOptimizationLevel, Session},
     value::Value,
 };
@@ -68,6 +69,7 @@ pub struct OrtEngine(Mutex<Session>);
 impl OrtEngine {
     pub fn from_bytes(model_bytes: &[u8], env: &Environment) -> LibtashkeelResult<OrtEngine> {
         let session = Session::builder(env)?
+            .with_execution_providers([ep::CPU::default().build()])?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
             .with_parallel_execution(true)?
             .with_inter_threads(2)?
@@ -79,6 +81,7 @@ impl OrtEngine {
 
     pub fn from_path(model_path: impl AsRef<Path>, env: &Environment) -> LibtashkeelResult<Self> {
         let session = Session::builder(env)?
+            .with_execution_providers([ep::CPU::default().build()])?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
             .commit_from_file(model_path)?;
 
